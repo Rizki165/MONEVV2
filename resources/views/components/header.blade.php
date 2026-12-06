@@ -1,23 +1,104 @@
-<header class="flex h-[55px] items-center justify-between border-b border-gray-200 bg-white px-5 max-md:px-2.5">
-    <div class="flex flex-col">
-        <strong class="text-[13px] font-medium">
-            KSP SEJAHTERA ABADI
-        </strong>
-
-        <span class="text-[11px]">
-            ROYAL PARK
-        </span>
-    </div>
-
-    <div class="flex items-center gap-3">
-        <span class="text-[13px] max-md:hidden">
-            Last access : {{ now()->format('Y M d') }}
-        </span>
+<header class="sticky top-0 z-20 border-b border-slate-200/80 bg-white/90 backdrop-blur-md print:hidden">
+    <div class="flex h-16 items-center gap-3 px-4 sm:px-6 lg:px-8">
+        <button
+            type="button"
+            @click="sidebarOpen = true"
+            class="-ml-1 rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-700 lg:hidden"
+            aria-label="Buka menu">
+            <x-icon name="menu" />
+        </button>
 
         <button
             type="button"
-            class="rounded bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2">
-            Logout
+            @click="toggleSidebar()"
+            :aria-expanded="!sidebarHidden"
+            :title="sidebarHidden ? 'Tampilkan sidebar' : 'Sembunyikan sidebar'"
+            class="-ml-2 rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-700 max-lg:hidden"
+            aria-label="Sidebar">
+            <x-icon name="menu" />
         </button>
+
+        <div class="min-w-0 leading-tight max-md:hidden">
+            <p class="truncate text-sm font-semibold text-slate-900">@yield('title', 'Dashboard')</p>
+            <p class="truncate text-xs text-slate-500">KSP Sejahtera Abadi &middot; {{ \App\Support\Branch::current()['name'] }}</p>
+        </div>
+
+        {{-- Pencarian global --}}
+        <div
+            x-data="globalSearch('{{ route('cari') }}')"
+            @click.outside="open = false"
+            @keydown.escape="open = false"
+            @keydown.f2.window.prevent="$refs.search.focus()"
+            class="relative min-w-0 flex-1 md:mx-auto md:max-w-md">
+            <x-icon name="search" class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
+            <input
+                x-ref="search"
+                x-model="query"
+                @input.debounce.250ms="search()"
+                @keydown.arrow-down.prevent="move(1)"
+                @keydown.arrow-up.prevent="move(-1)"
+                @keydown.enter.prevent="go(results[active])"
+                type="search"
+                autocomplete="off"
+                aria-label="Pencarian"
+                placeholder="Cari anggota, pinjaman, atau menu (F2)"
+                class="input bg-slate-50 pl-9">
+
+            <ul x-cloak x-show="open" class="absolute z-30 mt-2 max-h-96 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 text-sm shadow-lg shadow-slate-900/5">
+                <template x-for="(result, index) in results" :key="result.url + result.label">
+                    <li>
+                        <a
+                            :href="result.url"
+                            @mouseenter="active = index"
+                            :class="index === active ? 'bg-brand-50' : ''"
+                            class="flex items-center gap-3 rounded-lg px-3 py-2">
+                            <span class="min-w-0 flex-1">
+                                <span class="block truncate font-medium text-slate-900" x-text="result.label"></span>
+                                <span class="block truncate text-xs text-slate-500" x-text="result.detail"></span>
+                            </span>
+                            <span class="badge bg-slate-100 text-slate-500" x-text="result.group"></span>
+                        </a>
+                    </li>
+                </template>
+                <li x-show="results.length === 0" class="px-3 py-2 text-slate-400">Tidak ditemukan</li>
+            </ul>
+        </div>
+
+        <div class="flex shrink-0 items-center gap-3">
+            <div class="text-right leading-tight max-xl:hidden">
+                <p class="text-sm font-semibold text-slate-900">{{ auth()->user()->real_name ?: auth()->user()->username }}</p>
+                <p class="text-xs text-slate-500">
+                    {{ auth()->user()->hak }}{{ session('akses_terakhir') ? ' · Akses terakhir ' . session('akses_terakhir') : '' }}
+                </p>
+            </div>
+
+            <form method="POST" action="{{ route('logout') }}">
+                @csrf
+                <button type="submit" class="btn btn-secondary px-3 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600" aria-label="Logout">
+                    <x-icon name="log-out" class="size-4" />
+                    <span class="max-sm:hidden">Logout</span>
+                </button>
+            </form>
+        </div>
     </div>
+
+    {{-- Tab modul --}}
+    <nav class="flex gap-1 overflow-x-auto px-4 sm:px-6 lg:px-8" aria-label="Modul">
+        @php
+            $tabs = collect(\App\Support\Navigation::modules())->map(fn ($module, $slug) => [
+                'label' => $module['label'],
+                'url' => route('modul.show', $slug),
+                'is_active' => request()->route('modul') === $slug || collect($module['items'])->contains('is_active', true),
+            ])->prepend(['label' => 'Beranda', 'url' => route('dashboard'), 'is_active' => request()->routeIs('dashboard')]);
+        @endphp
+
+        @foreach ($tabs as $tab)
+        <a
+            href="{{ $tab['url'] }}"
+            @if ($tab['is_active']) aria-current="page" @endif
+            class="border-b-2 px-3 py-2.5 text-sm whitespace-nowrap transition {{ $tab['is_active'] ? 'border-brand-600 font-semibold text-brand-700' : 'border-transparent text-slate-500 hover:text-slate-900' }}">
+            {{ $tab['label'] }}
+        </a>
+        @endforeach
+    </nav>
 </header>

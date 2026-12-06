@@ -1,15 +1,81 @@
-
 @import "tailwindcss";
 
 @source "../views/**/*.blade.php";
 @source "../js/**/*.js";
 
 @theme {
-    --color-primary: #337ab7;
-    --color-primary-dark: #286090;
-    --font-sans: Arial, Helvetica, sans-serif;
+    /* Diambil dari logo KSP Sejahtera Abadi: 400 = sisi atas kubus, 500 = sisi kiri / teks KSP, 700 = teks SEJAHTERA ABADI */
+    --color-brand-50: #eef9fe;
+    --color-brand-100: #d8f2fd;
+    --color-brand-200: #b3e6fa;
+    --color-brand-300: #7bd5f6;
+    --color-brand-400: #47c5f0;
+    --color-brand-500: #00aeef;
+    --color-brand-600: #0794d4;
+    --color-brand-700: #0070b8;
+    --color-brand-800: #0a5c93;
+    --color-brand-900: #0d4c78;
+    --color-brand-950: #0a3150;
+
+    --font-sans: var(--font-plus-jakarta-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer components {
+    .card {
+        @apply rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgb(15_23_42/0.04)];
+    }
+
+    .card-title {
+        @apply text-base font-semibold text-slate-900;
+    }
+
+    .btn {
+        @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold whitespace-nowrap transition focus-visible:ring-4 focus-visible:ring-brand-500/20 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50;
+    }
+
+    .btn-primary {
+        @apply bg-brand-700 text-white shadow-sm hover:bg-brand-800;
+    }
+
+    .btn-secondary {
+        @apply border border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50;
+    }
+
+    .btn-danger {
+        @apply bg-rose-600 text-white shadow-sm hover:bg-rose-700;
+    }
+
+    .input {
+        @apply block w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 transition outline-none placeholder:text-slate-400 focus:border-brand-500 focus:ring-4 focus:ring-brand-500/10;
+    }
+
+    .field-label {
+        @apply mb-1.5 block text-xs font-medium text-slate-500;
+    }
+
+    .badge {
+        @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium;
+    }
 }
 
 [x-cloak] {
     display: none !important;
+}
+
+/* Sidebar disembunyikan lewat tombol di bar atas; di layar kecil sidebar tetap dibuka seperti biasa */
+@media (width >= 64rem) {
+    .sidebar-hidden #sidebar {
+        display: none;
+    }
+}
+
+/* Tabel laporan:baris di luar halaman hanya disembunyikan di layar, tetap ikut dicetak */
+.row-filtered {
+    display: none;
+}
+
+@media screen {
+    .row-paged {
+        display: none;
+    }
 }

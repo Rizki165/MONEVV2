@@ -1,81 +1,127 @@
+@php
+    $menu = [
+        ['label' => 'Dashboard', 'icon' => 'layout-dashboard', 'url' => route('dashboard'), 'is_active' => request()->routeIs('dashboard')],
+        ['label' => 'Simulasi Pinjaman', 'icon' => 'calculator', 'url' => route('simulasi-pinjaman'), 'is_active' => request()->routeIs('simulasi-pinjaman')],
+    ];
+
+    foreach (\App\Support\Navigation::modules() as $module) {
+        $menu[] = ['label' => $module['label'], 'icon' => $module['icon'], 'children' => $module['items']];
+    }
+
+    $allLabels = collect($menu)
+        ->flatMap(fn ($item) => [$item['label'], ...array_column($item['children'] ?? [], 'label')])
+        ->all();
+
+    $linkClass = fn (bool $active) => $active
+        ? 'bg-brand-50 text-brand-700 font-semibold'
+        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900';
+@endphp
+
+{{-- Overlay untuk sidebar di layar kecil --}}
+<div
+    x-cloak
+    x-show="sidebarOpen"
+    x-transition.opacity
+    @click="sidebarOpen = false"
+    class="fixed inset-0 z-30 bg-slate-900/40 backdrop-blur-sm lg:hidden print:hidden"></div>
+
 <aside
-    x-data="{ laporanOpen: false }"
-    class="sticky top-0 h-screen w-[228px] shrink-0 overflow-y-auto border-r border-gray-200 bg-white max-md:w-[60px]">
-    {{-- Sidebar brand --}}
-    <div class="flex min-h-[55px] items-center gap-2.5 border-b border-gray-100 p-3 max-md:justify-center max-md:p-2">
-        <div class="text-[30px] text-sky-600">
-            <i class="bi bi-box"></i>
-        </div>
+    id="sidebar"
+    x-data="{
+        query: '',
+        match(...labels) {
+            return labels.some(label => label.toLowerCase().includes(this.query.toLowerCase()));
+        },
+    }"
+    @keydown.escape.window="sidebarOpen = false"
+    :class="{ 'translate-x-0!': sidebarOpen }"
+    class="fixed inset-y-0 left-0 z-40 flex w-72 shrink-0 -translate-x-full flex-col border-r border-slate-200/80 bg-white transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:w-64 lg:translate-x-0 print:hidden">
+    {{-- Brand --}}
+    <div class="flex h-16 items-center justify-between gap-2 px-5">
+        <a href="{{ route('dashboard') }}" class="flex items-center gap-3">
+            <img src="{{ asset('images/logo-mark.png') }}" alt="" class="h-9 w-auto">
+            <span class="leading-tight">
+                <span class="block text-sm font-bold tracking-tight text-brand-500">KSP</span>
+                <span class="block text-[11px] font-bold tracking-wide text-brand-700">SEJAHTERA ABADI</span>
+            </span>
+        </a>
 
-        <div class="flex flex-col max-md:hidden">
-            <strong class="text-xs font-semibold">
-                KSP SEJAHTERA ABADI
-            </strong>
-            <small class="text-[11px] text-gray-600">
-                ROYAL PARK
-            </small>
-        </div>
-    </div>
-
-    {{-- Sidebar search --}}
-    <div class="flex p-3 max-md:hidden">
-        <input
-            type="text"
-            placeholder="Search..."
-            class="min-w-0 flex-1 rounded-l border border-gray-300 px-2.5 py-[7px] text-sm outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500">
-
-        <button
-            type="button"
-            class="rounded-r border border-l-0 border-gray-300 bg-white px-3 hover:bg-gray-50">
-            <i class="bi bi-search"></i>
+        <button type="button" @click="sidebarOpen = false" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 lg:hidden" aria-label="Tutup menu">
+            <x-icon name="x" />
         </button>
     </div>
 
+    {{-- Pencarian menu --}}
+    <div class="px-4 pt-2 pb-4">
+        <label class="relative block">
+            <x-icon name="search" class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
+            <input
+                x-model="query"
+                type="text"
+                placeholder="Cari menu..."
+                class="input bg-slate-50 pl-9">
+        </label>
+    </div>
+
     {{-- Navigation --}}
-    <nav class="space-y-1">
-        {{-- Dashboard --}}
-        <a
-            href="{{ url('/dashboard') }}"
-            class="flex w-full items-center gap-2 rounded px-3.5 py-[11px] text-left text-sky-700 no-underline hover:bg-gray-100 max-md:justify-center max-md:px-1">
-            <i class="bi bi-speedometer2"></i>
-            <span class="max-md:hidden">Dashboard</span>
-        </a>
+    <nav class="flex-1 space-y-1 overflow-y-auto px-3 pb-4 text-sm">
+        <p class="px-3 pb-1 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">Menu</p>
 
-        {{-- Jenis Laporan dropdown --}}
-        <div>
-            <button
-                type="button"
-                @click="laporanOpen = !laporanOpen"
-                :aria-expanded="laporanOpen"
-                class="flex w-full items-center gap-2 bg-white px-3.5 py-[11px] text-left text-sky-700 hover:bg-gray-100 max-md:justify-center max-md:px-1">
-                <i class="bi bi-file-earmark-bar-graph"></i>
+        @foreach ($menu as $item)
+            @isset($item['children'])
+                @php
+                    $childLabels = array_column($item['children'], 'label');
+                    $groupActive = collect($item['children'])->contains('is_active', true);
+                @endphp
 
-                <span class="max-md:hidden">
-                    Jenis Laporan
-                </span>
+                <div x-data="{ open: @js($groupActive) }" x-show="match(@js($item['label']), ...@js($childLabels))">
+                    <button
+                        type="button"
+                        @click="open = !open"
+                        :aria-expanded="open || query !== ''"
+                        class="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 transition {{ $linkClass(false) }}">
+                        <x-icon :name="$item['icon']" class="size-[18px] {{ $groupActive ? 'text-brand-600' : '' }}" />
+                        <span class="{{ $groupActive ? 'font-semibold text-slate-900' : '' }}">{{ $item['label'] }}</span>
+                        <x-icon name="chevron-down" class="ml-auto size-4 text-slate-400 transition-transform" ::class="{ 'rotate-180': open || query !== '' }" />
+                    </button>
 
-                <i
-                    class="bi bi-chevron-down ml-auto text-[10px] transition-transform max-md:hidden"
-                    :class="{ 'rotate-180': laporanOpen }"></i>
-            </button>
-
-            <div
-                x-cloak
-                x-show="laporanOpen"
-                x-transition
-                class="bg-gray-50">
+                    <div x-cloak x-show="open || query !== ''" x-transition.opacity class="mt-1 ml-[21px] space-y-1 border-l border-slate-200 pl-3">
+                        @foreach ($item['children'] as $child)
+                        <a
+                            href="{{ $child['url'] }}"
+                            x-show="match(@js($item['label']), @js($child['label']))"
+                            class="block rounded-lg px-3 py-2 transition {{ $linkClass($child['is_active']) }}">
+                            {{ $child['label'] }}
+                        </a>
+                        @endforeach
+                    </div>
+                </div>
+            @else
                 <a
-                    href="{{ url('/laporan/kartu-angsuran-anggota') }}"
-                    class="block px-3 py-2.5 pl-9 text-sm text-sky-700 no-underline hover:bg-gray-100 max-md:hidden">
-                    Kartu Angsuran Anggota
+                    href="{{ $item['url'] }}"
+                    x-show="match(@js($item['label']))"
+                    class="flex items-center gap-3 rounded-lg px-3 py-2.5 transition {{ $linkClass($item['is_active']) }}">
+                    <x-icon :name="$item['icon']" class="size-[18px]" />
+                    <span>{{ $item['label'] }}</span>
                 </a>
+            @endisset
+        @endforeach
 
-                <a
-                    href="{{ url('/laporan/pinjaman-belum-bayar') }}"
-                    class="block px-3 py-2.5 pl-9 text-sm text-sky-700 no-underline hover:bg-gray-100 max-md:hidden">
-                    Pinjaman Belum Bayar
-                </a>
-            </div>
-        </div>
+        <p x-cloak x-show="!match(...@js($allLabels))" class="px-3 py-2 text-slate-400">
+            Menu tidak ditemukan
+        </p>
     </nav>
+
+    {{-- Cabang --}}
+    <div class="border-t border-slate-100 p-4">
+        <div class="flex items-center gap-3 rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 p-3 text-white">
+            <span class="grid size-9 place-items-center rounded-lg bg-white/15">
+                <x-icon name="landmark" class="size-[18px]" />
+            </span>
+            <span class="leading-tight">
+                <span class="block text-[11px] text-white/75">Cabang</span>
+                <span class="block text-sm font-semibold">{{ \App\Support\Branch::current()['name'] }}</span>
+            </span>
+        </div>
+    </div>
 </aside>
