@@ -9,7 +9,9 @@
 @section('content')
 <div class="space-y-6">
     <x-page-header title="Pinjaman Anggota" description="Pinjaman yang sudah dibukukan atau diangsur tidak bisa diubah.">
+        @can('input')
         <a href="{{ route('pinjaman.create') }}" class="btn btn-primary"><x-icon name="plus" class="size-4" /> Tambah Pinjaman</a>
+        @endcan
     </x-page-header>
 
     <x-data-table :rows="$rows" placeholder="Cari nama, No. KTP, No. Pinjaman, atau No. Kontrak..." :columns="[
@@ -27,7 +29,13 @@
             <td><a href="{{ route('angsuran.show', $row->NoPinjam) }}" class="font-medium text-brand-700 hover:underline">{{ $row->NoPinjam }}</a></td>
             <td><a href="{{ route('anggota.show', $row->NoKTP) }}" class="font-medium text-brand-700 hover:underline">{{ $row->NmPeminjam }}</a></td>
             <td class="whitespace-nowrap tabular-nums">{{ $row->NoKTP }}</td>
-            <td class="text-xs whitespace-nowrap text-slate-500">{{ $row->NoKontrak }}</td>
+            <td class="text-xs whitespace-nowrap text-slate-500">
+                @can('input')
+                <a href="{{ route('perjanjian.index', ['pinjaman' => $row->NoPinjam]) }}" class="inline-flex items-center gap-1 hover:text-brand-700 hover:underline" title="Buat surat perjanjian (PK)"><x-icon name="file-text" class="size-3.5" /> {{ $row->NoKontrak }}</a>
+                @else
+                {{ $row->NoKontrak }}
+                @endcan
+            </td>
             <td>{{ Format::date($row->TglPinjam) }}</td>
             <td class="text-right tabular-nums">{{ Format::money($row->JmlPinjaman) }}</td>
             <td class="text-right font-semibold text-slate-900 tabular-nums">{{ Format::money($row->SisaP) }}</td>

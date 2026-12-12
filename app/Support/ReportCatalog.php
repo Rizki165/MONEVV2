@@ -94,9 +94,11 @@ class ReportCatalog
     private static function bills(Carbon $until): Collection
     {
         $monthStart = $until->copy()->startOfMonth();
+        // Lama terlambat dihitung sampai hari data terakhir, bukan akhir bulan yang belum terjadi
+        $lateAsOf = $until->copy()->min(LoanPortfolio::reportDate());
 
         return LoanPortfolio::positions($until)
-            ->map(function (object $loan) use ($monthStart) {
+            ->map(function (object $loan) use ($monthStart, $lateAsOf) {
                 $opening = $loan->balance + (float) $loan->month_principal;
                 $isDue = Carbon::parse($loan->TglPinjam)->lt($monthStart) && $opening > 0;
                 $principal = $isDue ? min((float) $loan->JmlAngsur, $opening) : 0;
@@ -122,6 +124,12 @@ class ReportCatalog
                     'bayar' => $loan->month_principal + $loan->month_interest + $loan->month_penalty,
                     'saldo_akhir' => $loan->balance,
                     'nunggak' => $loan->overdue_months,
+                    'NoKTP' => trim((string) $loan->NoKTP),
+                    'Jaminan' => $loan->Jaminan,
+                    'jatuh_tempo' => Carbon::parse($loan->TglPinjam)->addMonthsNoOverflow((int) $loan->LamaAngsur)->toDateString(),
+                    'kualitas' => strtoupper(LoanPortfolio::qualityByDays(LoanPortfolio::daysLate($loan, $lateAsOf))),
+                    'belum_pokok' => max($principal - (float) $loan->month_principal, 0),
+                    'belum_bunga' => max($interest - (float) $loan->month_interest, 0),
                 ];
             })
             ->filter(fn (array $row) => $row['target'] > 0 || $row['bayar'] > 0);
@@ -292,17 +300,48 @@ class ReportCatalog
         })];
     }
 
+    /**
+     * Rekap dan realisasi angsuran per pinjaman, seperti lembar tutup buku cabang: target, realisasi, tunggakan,
+     * saldo simpanan, cara bayar terakhir, dan tanda bayar setiap bulan sejak Januari.
+     */
     private static function targets(Carbon $from, Carbon $until): array
     {
+        $bills = static::bills($until);
+        $savings = DB::table('tsimpanhd as h')
+            ->joinSub(Savings::perAccount(until: $until), 's', 's.NoSimpan', '=', 'h.NoSimpan')
+            ->groupBy('h.NoKTP')
+            ->selectRaw('trim(h.NoKTP) as ktp, sum(s.saldo) as saldo')
+            ->pluck('saldo', 'ktp');
+        $payments = DB::table('tangsur')
+            ->whereIn('NoPinjam', $bills->pluck('NoPinjam'))
+            ->whereBetween('TglBayar', [$until->copy()->startOfYear()->toDateTimeString(), $until->copy()->endOfDay()->toDateTimeString()])
+            ->orderBy('TglBayar')
+            ->get(['NoPinjam', 'TglBayar', 'CaraBayar'])
+            ->groupBy('NoPinjam');
+        $accounts = FinancialStatement::accounts();
+        $paymentMethod = function (?string $code) use ($accounts): string {
+            $name = trim((string) ($accounts[$code]->acc_desc ?? $code));
+
+            return str_contains(strtolower($name), 'kas') ? 'KAS' : strtoupper((string) str($name)->afterLast(' '));
+        };
+        $months = range(1, $until->month);
+
+        $monthColumns = array_map(
+            fn (int $month) => static::column("bulan_{$month}", Carbon::create($until->year, $month)->locale('id')->translatedFormat('M'), 'text', 'Status Bayar '.$until->year),
+            $months,
+        );
+
         return [[
-            static::column('NoPinjam', 'No. Pinjaman'),
+            static::column('NoPinjam', 'No. PK'),
             static::column('TglPinjam', 'Tgl. Pinjam', 'date'),
             static::column('LamaAngsur', 'JW', 'number'),
+            static::column('jatuh_tempo', 'Tgl. Lunas', 'date'),
             static::column('NmPeminjam', 'Nama Peminjam'),
             static::column('kolektor', 'Kolektor'),
             static::column('Bunga', 'Jasa (%)', 'number'),
             static::column('JmlPinjaman', 'Pinjaman', 'money'),
             static::column('saldo_awal', 'Saldo Bln Lalu', 'money'),
+            static::column('kualitas', 'Kualitas'),
             static::column('target_pokok', 'Pokok', 'money', 'Target'),
             static::column('target_bunga', 'Bunga', 'money', 'Target'),
             static::column('target', 'Jumlah', 'money', 'Target'),
@@ -310,8 +349,32 @@ class ReportCatalog
             static::column('bayar_bunga', 'Bunga', 'money', 'Realisasi'),
             static::column('bayar_denda', 'Denda', 'money', 'Realisasi'),
             static::column('bayar', 'Jumlah', 'money', 'Realisasi'),
+            static::column('belum_pokok', 'Pokok', 'money', 'Belum Dibayar'),
+            static::column('belum_bunga', 'Bunga', 'money', 'Belum Dibayar'),
             static::column('saldo_akhir', 'Sisa Bln Ini', 'money'),
-        ], static::bills($until)];
+            static::column('simpanan', 'Saldo Simpanan', 'money'),
+            static::column('tgl_bayar', 'Tgl. Bayar', 'date'),
+            static::column('cara_bayar', 'Cara Bayar'),
+            ...$monthColumns,
+            static::column('Jaminan', 'Jaminan', 'longtext'),
+            static::column('Telp', 'No. Telp'),
+            static::column('NoKTP', 'No. KTP'),
+            static::column('AlamatP', 'Alamat', 'longtext'),
+        ], $bills->map(function (array $row) use ($savings, $payments, $paymentMethod, $months, $until) {
+            $loanPayments = $payments->get($row['NoPinjam'], collect());
+            $paidMonths = $loanPayments->map(fn (object $payment) => Carbon::parse($payment->TglBayar)->month)->unique();
+            $lastThisMonth = $loanPayments->filter(fn (object $payment) => Carbon::parse($payment->TglBayar)->isSameMonth($until))->last();
+
+            foreach ($months as $month) {
+                $row["bulan_{$month}"] = $paidMonths->contains($month) ? 'BYR' : '';
+            }
+
+            return $row + [
+                'simpanan' => (float) ($savings[$row['NoKTP']] ?? 0),
+                'tgl_bayar' => $lastThisMonth?->TglBayar,
+                'cara_bayar' => $lastThisMonth ? $paymentMethod($lastThisMonth->CaraBayar) : '',
+            ];
+        })];
     }
 
     private static function collectibility(Carbon $from, Carbon $until): array

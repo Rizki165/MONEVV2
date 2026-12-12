@@ -49,7 +49,8 @@
         </div>
     </div>
 
-    {{-- Pekerjaan sehari-hari --}}
+    {{-- Pekerjaan sehari-hari, tidak untuk akun pimpinan yang hanya melihat --}}
+    @can('input')
     <section>
         <h2 class="card-title mb-3">Mau mengerjakan apa?</h2>
         <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
@@ -66,6 +67,7 @@
         </div>
     </section>
     <x-member-dialog />
+    @endcan
 
     @unless ($usesSampleData)
     <section class="card overflow-hidden">

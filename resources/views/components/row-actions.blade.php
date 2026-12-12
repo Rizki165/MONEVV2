@@ -1,4 +1,11 @@
-@props(['edit' => null, 'delete' => null, 'confirm' => 'Hapus data ini?'])
+@props(['edit' => null, 'delete' => null, 'confirm' => 'Hapus data ini?', 'always' => false])
+
+{{-- Akun pimpinan hanya melihat, jadi tombol ubah/hapus disembunyikan kecuali di halaman yang memang boleh (always) --}}
+@cannot('input')
+    @unless ($always)
+        @php([$edit, $delete] = [null, null])
+    @endunless
+@endcannot
 
 {{-- Tombol tidak diperlukan saat seluruh data diminta untuk Excel --}}
 @unless (request()->boolean('ekspor'))

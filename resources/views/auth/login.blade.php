@@ -16,10 +16,10 @@
 
         <div class="text-center">
             <img src="{{ asset('images/logo-mark.png') }}" alt="" class="mx-auto h-12 w-auto">
-            <p class="mt-3 text-xs font-semibold tracking-wide text-brand-700">KSP SEJAHTERA ABADI &middot; {{ \App\Support\Branch::current()['name'] }}</p>
+            <p class="mt-3 text-xs font-semibold tracking-wide text-brand-700">KSP SEJAHTERA ABADI</p>
             <h1 class="mt-2 text-lg font-bold text-slate-900">{{ $needsFirstUser ? 'Buat Pengguna Pertama' : 'Masuk ke Aplikasi' }}</h1>
             <p class="mt-1 text-sm text-slate-500">
-                {{ $needsFirstUser ? 'Database ini belum punya pengguna. Akun pertama menjadi superadmin.' : 'Gunakan username dan kata sandi yang sudah terdaftar.' }}
+                {{ $needsFirstUser ? 'Database ini belum punya pengguna. Akun pertama menjadi superadmin.' : 'Cabang yang dibuka mengikuti akun Anda.' }}
             </p>
         </div>
 
@@ -28,6 +28,9 @@
         @endif
         <x-field label="Username" name="username" required autocomplete="username" :autofocus="! $needsFirstUser" />
         <x-field label="Kata Sandi" name="password" type="password" required :autocomplete="$needsFirstUser ? 'new-password' : 'current-password'" />
+        @if ($branchChoices)
+        <x-field label="Cabang" name="cabang" :options="$branchChoices" required />
+        @endif
         @if ($needsFirstUser)
         <x-field label="Ulangi Kata Sandi" name="password_confirmation" type="password" required autocomplete="new-password" />
         @endif

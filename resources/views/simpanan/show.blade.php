@@ -23,14 +23,14 @@
         <x-stat-card label="Saldo Anggota" :value="Format::money($balances['saldo'])" class="border-brand-200! bg-brand-50! p-4!" />
     </div>
 
-    @unless ($isClosed)
+    @if (! $isClosed && auth()->user()->can('input'))
     <form method="POST" action="{{ route('simpanan.transaksi.store', $account->NoSimpan) }}" class="card p-5 print:hidden">
         @csrf
         <h2 class="card-title mb-4">Tambah Transaksi</h2>
         <x-savings-rows :types="$types" :cashiers="$cashiers" />
         <button type="submit" class="btn btn-primary mt-4">Simpan Transaksi</button>
     </form>
-    @endunless
+    @endif
 
     <div data-export class="card overflow-hidden print:border-0 print:shadow-none">
         <x-report-heading title="Kartu Simpanan Anggota" />

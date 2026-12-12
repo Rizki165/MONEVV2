@@ -4,6 +4,16 @@
         ['label' => 'Simulasi Pinjaman', 'icon' => 'calculator', 'url' => route('simulasi-pinjaman'), 'is_active' => request()->routeIs('simulasi-pinjaman')],
     ];
 
+    // PK dibuat admin cabang, jadi tidak tampil untuk akun pimpinan
+    if (\Illuminate\Support\Facades\Gate::allows('input')) {
+        $menu[] = ['label' => 'Surat Perjanjian (PK)', 'icon' => 'file-text', 'url' => route('perjanjian.index'), 'is_active' => request()->routeIs('perjanjian.*')];
+    }
+
+    // Konsolidasi hanya berisi dashboard pimpinan, laporan keuangan, dan pengguna
+    if (\App\Support\Branch::isConsolidated()) {
+        $menu = array_slice($menu, 0, 1);
+    }
+
     foreach (\App\Support\Navigation::modules() as $module) {
         $menu[] = ['label' => $module['label'], 'icon' => $module['icon'], 'children' => $module['items']];
     }
@@ -119,8 +129,8 @@
                 <x-icon name="landmark" class="size-[18px]" />
             </span>
             <span class="leading-tight">
-                <span class="block text-[11px] text-white/75">Cabang</span>
-                <span class="block text-sm font-semibold">{{ \App\Support\Branch::current()['name'] }}</span>
+                <span class="block text-[11px] text-white/75">{{ \App\Support\Branch::isConsolidated() ? 'Pimpinan' : 'Cabang' }}</span>
+                <span class="block text-sm font-semibold">{{ \App\Support\Branch::label() }}</span>
             </span>
         </div>
     </div>

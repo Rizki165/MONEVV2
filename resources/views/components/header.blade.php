@@ -20,10 +20,13 @@
 
         <div class="min-w-0 leading-tight max-md:hidden">
             <p class="truncate text-sm font-semibold text-slate-900">@yield('title', 'Dashboard')</p>
-            <p class="truncate text-xs text-slate-500">KSP Sejahtera Abadi &middot; {{ \App\Support\Branch::current()['name'] }}</p>
+            <p class="truncate text-xs text-slate-500">KSP Sejahtera Abadi &middot; {{ \App\Support\Branch::label() }}</p>
         </div>
 
-        {{-- Pencarian global --}}
+        {{-- Pencarian global (anggota dan pinjaman satu cabang, jadi tidak ada di Konsolidasi) --}}
+        @if (\App\Support\Branch::isConsolidated())
+        <div class="flex-1"></div>
+        @else
         <div
             x-data="globalSearch('{{ route('cari') }}')"
             @click.outside="open = false"
@@ -63,8 +66,21 @@
                 <li x-show="results.length === 0" class="px-3 py-2 text-slate-400">Tidak ditemukan</li>
             </ul>
         </div>
+        @endif
 
         <div class="flex shrink-0 items-center gap-3">
+            {{-- Akun pimpinan bisa pindah cabang --}}
+            @can('semua-cabang')
+            <form method="POST" action="{{ route('cabang.ganti') }}">
+                @csrf
+                <select name="cabang" onchange="this.form.submit()" class="input py-1.5 font-semibold text-brand-700" aria-label="Lihat cabang" title="Lihat gabungan semua cabang atau satu cabang">
+                    <option value="{{ \App\Support\Branch::CONSOLIDATED }}" @selected(\App\Support\Branch::isConsolidated())>Konsolidasi</option>
+                    @foreach (\App\Support\Branch::all() as $code => $branch)
+                    <option value="{{ $code }}" @selected(! \App\Support\Branch::isConsolidated() && $code === \App\Support\Branch::active())>{{ $branch['nama'] }}</option>
+                    @endforeach
+                </select>
+            </form>
+            @endcan
             <div class="text-right leading-tight max-xl:hidden">
                 <p class="text-sm font-semibold text-slate-900">{{ auth()->user()->real_name ?: auth()->user()->username }}</p>
                 <p class="text-xs text-slate-500">

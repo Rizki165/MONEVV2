@@ -3,10 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Support\Billing;
+use App\Support\Branch;
+use App\Support\FinancialStatement;
 use App\Support\Format;
 use App\Support\LoanPayments;
 use App\Support\LoanPortfolio;
 use App\Support\MonthClosing;
+use App\Support\Period;
 use App\Support\Savings;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -18,10 +21,103 @@ class DashboardController extends Controller
 {
     public function __invoke(): View
     {
+        if (Branch::isConsolidated()) {
+            return $this->executive();
+        }
+
         $date = LoanPortfolio::reportDate();
         $usesSampleData = LoanPortfolio::usesSampleData();
 
         return view('dashboard.index', ['date' => $date, 'usesSampleData' => $usesSampleData, 'tasks' => $usesSampleData ? [] : $this->tasks()] + ($usesSampleData ? $this->sampleFigures() : $this->figures($date)));
+    }
+
+    /**
+     * Dashboard pimpinan: kinerja semua cabang berdampingan untuk satu bulan.
+     */
+    private function executive(): View
+    {
+        $latest = Branch::each(fn () => LoanPortfolio::reportDate())->filter()->max() ?? today();
+        $month = Period::month('bulan', $latest->copy()->startOfMonth());
+        $yearStart = $month->copy()->startOfYear();
+
+        $branches = Branch::each(function () use ($month, $yearStart) {
+            $monthEnd = $month->copy()->endOfMonth();
+            $period = [$month->toDateTimeString(), $monthEnd->toDateTimeString()];
+            $loans = Billing::due($monthEnd->copy()->startOfDay());
+            $overdue = $loans->where('days_left', '<', 0);
+            $profit = FinancialStatement::profitAndLoss($month);
+            $savings = DB::query()->fromSub(Savings::perAccount(until: $monthEnd), 's')->selectRaw('sum(pokok + wajib + sukarela + berjangka) as total')->value('total');
+
+            return [
+                'last_entry' => ($last = DB::table('tblgl_jnl')->max('jnl_date')) ? Carbon::parse($last) : null,
+                'members' => DB::table('manggota')->whereNull('TglKeluar')->count(),
+                'loan_count' => $loans->count(),
+                'outstanding' => (float) $loans->sum('balance'),
+                'overdue_count' => $overdue->count(),
+                'overdue_balance' => (float) $overdue->sum('balance'),
+                'disbursed' => (float) DB::table('tpinjam')->whereBetween('TglPinjam', $period)->sum('JmlPinjaman'),
+                'collected' => (float) DB::table('tangsur')->whereBetween('TglBayar', $period)->sum(DB::raw('AngsuranPokok + AngsuranBunga')),
+                'savings' => (float) $savings,
+                'income' => $profit['total_income'],
+                'expense' => $profit['total_expense'],
+                'profit' => $profit['profit'],
+                'assets' => FinancialStatement::balanceSheet($month)['total_assets'],
+                'trend' => FinancialStatement::monthlyProfit($yearStart, $month),
+                'ytd' => FinancialStatement::profitBetween($yearStart, $monthEnd),
+                'outstanding_start' => (float) Billing::due($yearStart->copy()->subDay())->sum('balance'),
+            ];
+        });
+        $available = $branches->filter();
+
+        return view('dashboard.pimpinan', [
+            'month' => $month,
+            'branches' => $available,
+            'unavailable' => $branches->filter(fn ($figures) => $figures === null)->keys(),
+            'trendMonths' => collect(range(1, $month->month))->map(fn (int $number) => $yearStart->copy()->month($number)),
+            'ranking' => $this->rankBranches($available),
+        ]);
+    }
+
+    /**
+     * Peringkat kinerja sejak awal tahun. Setiap cabang diberi peringkat di empat ukuran, lalu diurutkan
+     * menurut rata-rata peringkatnya (seri dipecah dengan SHU terbesar).
+     *
+     * @param  Collection<string, array<string, mixed>>  $branches
+     * @return Collection<int, array{code: string, rank: int, score: float, metrics: array<string, array{value: ?float, rank: int}>}>
+     */
+    private function rankBranches(Collection $branches): Collection
+    {
+        $ratio = fn (float $part, float $whole): ?float => $whole > 0 ? $part / $whole : null;
+        // [nilai, makin besar makin baik]
+        $measures = [
+            'profit' => [fn (array $figures) => $figures['ytd']['profit'], true],
+            'margin' => [fn (array $figures) => $ratio($figures['ytd']['profit'], $figures['ytd']['income']), true],
+            'overdue' => [fn (array $figures) => $ratio($figures['overdue_balance'], $figures['outstanding']) ?? 0.0, false],
+            'growth' => [fn (array $figures) => $ratio($figures['outstanding'] - $figures['outstanding_start'], $figures['outstanding_start']), true],
+        ];
+
+        $ranks = collect($measures)->map(function (array $measure) use ($branches) {
+            [$value, $isHigherBetter] = $measure;
+
+            $values = $branches->map($value);
+
+            // Peringkat = 1 + banyaknya cabang yang lebih baik, jadi nilai sama mendapat peringkat sama.
+            // Cabang tanpa nilai (mis. belum ada pendapatan) ada di bawah semua cabang yang punya nilai.
+            return $values->map(fn (?float $amount) => 1 + $values->filter(fn (?float $other) => $amount === null
+                ? $other !== null
+                : $other !== null && ($isHigherBetter ? $other > $amount : $other < $amount))->count());
+        });
+
+        return $branches
+            ->map(fn (array $figures, string $code) => [
+                'code' => $code,
+                'score' => $ranks->avg(fn (Collection $measureRanks) => $measureRanks[$code]),
+                'profit' => $figures['ytd']['profit'],
+                'metrics' => collect($measures)->map(fn (array $measure, string $key) => ['value' => $measure[0]($figures), 'rank' => $ranks[$key][$code]])->all(),
+            ])
+            ->sortBy([['score', 'asc'], ['profit', 'desc']])
+            ->values()
+            ->map(fn (array $row, int $index) => ['rank' => $index + 1] + collect($row)->except('profit')->all());
     }
 
     /**

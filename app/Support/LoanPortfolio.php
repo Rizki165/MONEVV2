@@ -23,6 +23,44 @@ class LoanPortfolio
         'Macet' => '> 6 bulan',
     ];
 
+    /**
+     * Kualitas pinjaman menurut lama keterlambatan (hari), seperti di laporan tutup buku dan NPL cabang.
+     */
+    public const QUALITY_BY_DAYS = [
+        'Lancar' => '0 - 30 hari',
+        'Kurang Lancar' => '31 - 90 hari',
+        'Diragukan' => '91 - 180 hari',
+        'Macet' => 'di atas 180 hari',
+    ];
+
+    public static function qualityByDays(int $daysLate): string
+    {
+        return match (true) {
+            $daysLate <= 30 => 'Lancar',
+            $daysLate <= 90 => 'Kurang Lancar',
+            $daysLate <= 180 => 'Diragukan',
+            default => 'Macet',
+        };
+    }
+
+    /**
+     * Hari keterlambatan sejak angsuran tertua yang belum dibayar jatuh tempo. Angsuran pertama di tanggal mulai angsur,
+     * atau sebulan setelah tanggal pinjam kalau tanggal mulai kosong.
+     */
+    public static function daysLate(object $loan, Carbon $date): int
+    {
+        if ($loan->balance <= 0) {
+            return 0;
+        }
+
+        $start = filled($loan->MulaiAng ?? null) && ! str_starts_with((string) $loan->MulaiAng, '0000')
+            ? Carbon::parse($loan->MulaiAng)
+            : Carbon::parse($loan->TglPinjam)->addMonthNoOverflow();
+        $oldestUnpaid = $start->startOfDay()->addMonthsNoOverflow((int) $loan->paid_count);
+
+        return $oldestUnpaid->lt($date) ? (int) $oldestUnpaid->diffInDays($date->copy()->startOfDay()) : 0;
+    }
+
     public static function quality(int $overdueMonths): string
     {
         return match (true) {
@@ -35,7 +73,9 @@ class LoanPortfolio
 
     public static function usesSampleData(): bool
     {
-        return once(fn () => DB::table('tpinjam')->doesntExist());
+        $connection = DB::getDefaultConnection();
+
+        return once(fn () => DB::connection($connection)->table('tpinjam')->doesntExist());
     }
 
     /**
@@ -88,7 +128,7 @@ class LoanPortfolio
             ->when($ktp, fn (Builder $query) => $query->where('p.NoKTP', $ktp))
             ->orderBy('p.NoPinjam')
             ->get([
-                'p.NoPinjam', 'p.NoKTP', 'p.NmPeminjam', 'p.AlamatP', 'p.Telp', 'p.Penagih', 'p.TglPinjam', 'p.LamaAngsur',
+                'p.NoPinjam', 'p.NoKTP', 'p.NmPeminjam', 'p.AlamatP', 'p.Telp', 'p.Penagih', 'p.TglPinjam', 'p.MulaiAng', 'p.Jaminan', 'p.LamaAngsur',
                 'p.Bunga', 'p.JmlPinjaman', 'p.JmlAngsur', 'p.JmlBunga',
                 'a.paid_count', 'a.paid_principal', 'a.month_count', 'a.month_principal', 'a.month_interest', 'a.month_penalty',
             ])

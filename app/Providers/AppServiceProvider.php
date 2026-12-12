@@ -22,5 +22,8 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Gate::define('admin', fn (Pengguna $user) => $user->isAdmin());
+        Gate::define('kelola-pengguna', fn (Pengguna $user) => $user->isAdmin() || $user->isExecutive());
+        Gate::define('semua-cabang', fn (Pengguna $user) => $user->isExecutive());
+        Gate::define('input', fn (Pengguna $user) => ! $user->isExecutive());
     }
 }

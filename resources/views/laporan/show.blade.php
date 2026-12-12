@@ -15,6 +15,8 @@
         default => $value,
     };
     $headerClass = 'border border-slate-200 px-2.5 py-2 font-medium text-slate-600';
+    // Cari dan bagi halaman hanya perlu kalau datanya lebih dari satu halaman, bukan untuk rekap yang pendek
+    $isLong = $rows->count() > 25;
 @endphp
 
 @section('content')
@@ -43,10 +45,12 @@
             <button type="submit" class="btn btn-primary">Proses</button>
         </form>
 
+        @if ($isLong)
         <label class="min-w-48 flex-1">
             <span class="field-label">Cari</span>
-            <input x-model.debounce.200ms="query" type="search" placeholder="Cari di laporan ini..." class="input">
+            <input x-model.debounce.200ms="query" type="search" placeholder="Cari nama atau nomor di laporan ini..." class="input">
         </label>
+        @endif
     </div>
 
     <div data-export class="card overflow-hidden print:rounded-none print:border-0 print:shadow-none">
@@ -81,7 +85,7 @@
                     <tr data-row class="hover:bg-brand-50/40">
                         <td data-number class="border border-slate-100 px-2.5 py-2 text-center text-slate-500">{{ $loop->iteration }}</td>
                         @foreach ($columns as $column)
-                        <td data-value="{{ $row[$column['key']] }}" class="border border-slate-100 px-2.5 py-2 {{ $isNumeric($column) ? 'text-right whitespace-nowrap' : '' }}">
+                        <td data-value="{{ $row[$column['key']] }}" class="border border-slate-100 px-2.5 py-2 {{ $isNumeric($column) ? 'text-right whitespace-nowrap' : '' }} {{ $column['type'] === 'longtext' ? 'min-w-64' : '' }}">
                             @if ($column['type'] === 'collector')
                             <a href="{{ request()->fullUrlWithQuery(['kolektor' => $row[$column['key']]]) }}" class="font-medium text-brand-700 hover:underline">{{ $row[$column['key']] }}</a>
                             @else
@@ -108,6 +112,7 @@
 
         <p x-cloak x-show="count === 0" class="px-5 py-10 text-center text-sm text-slate-400">Tidak ada data untuk periode ini.</p>
 
+        @if ($isLong)
         <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 text-xs text-slate-600 print:hidden">
             <label class="flex items-center gap-2">
                 Tampilkan
@@ -124,6 +129,7 @@
                 <button type="button" @click="page++" :disabled="page === pageCount" class="btn btn-secondary px-3 py-1 text-xs">Berikutnya</button>
             </div>
         </div>
+        @endif
     </div>
 </div>
 @endsection

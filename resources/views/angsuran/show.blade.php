@@ -27,7 +27,7 @@
         <x-stat-card label="Kolektor" :value="$loan->Penagih ?: '-'" :subtitle="$payments->count() . ' angsuran sudah dibayar'" />
     </div>
 
-    @if ($loan->SisaP > 0 || $editing)
+    @if (($loan->SisaP > 0 || $editing) && auth()->user()->can('input'))
     <form
         method="POST"
         action="{{ $editing ? route('angsuran.update', (int) $editing->Id) : route('angsuran.store', $loan->NoPinjam) }}"

@@ -14,6 +14,14 @@ class Period
         return static::parse($key, 'Y-m') ?? $default ?? LoanPortfolio::reportDate()->startOfMonth();
     }
 
+    /**
+     * Bulan dari URL, atau null kalau tidak diisi atau tidak valid.
+     */
+    public static function optionalMonth(string $key): ?Carbon
+    {
+        return static::parse($key, 'Y-m');
+    }
+
     public static function date(string $key, Carbon $default): Carbon
     {
         return static::parse($key, 'Y-m-d') ?? $default;

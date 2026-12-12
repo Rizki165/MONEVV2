@@ -38,7 +38,9 @@
             <a href="https://wa.me/{{ $whatsapp }}" target="_blank" rel="noopener" class="btn btn-secondary"><x-icon name="message" class="size-4" /> WhatsApp</a>
             @endif
             <a href="{{ route('kartu.perkumpulan', $member->NoKTP) }}" class="btn btn-secondary"><x-icon name="printer" class="size-4" /> Kartu Anggota</a>
+            @can('input')
             <a href="{{ route('anggota.edit', $member->NoKTP) }}" class="btn btn-secondary"><x-icon name="pencil" class="size-4" /> Ubah Data</a>
+            @endcan
         </div>
     </div>
 
@@ -54,7 +56,9 @@
         <section class="card p-5">
             <div class="flex items-center justify-between gap-3">
                 <h2 class="card-title">Pinjaman</h2>
+                @can('input')
                 <a href="{{ route('pinjaman.create', ['anggota' => $member->NoKTP]) }}" class="text-sm font-semibold text-brand-700 hover:underline">+ Pinjaman Baru</a>
+                @endcan
             </div>
 
             @forelse ($loans as $loan)
@@ -110,10 +114,13 @@
             @if ($accounts->isEmpty())
             <div class="mt-4 rounded-xl bg-slate-50 px-4 py-6 text-center text-sm text-slate-500">
                 <p>Anggota ini belum punya rekening simpanan.</p>
+                @can('input')
                 <a href="{{ route('rekening.create', ['anggota' => $member->NoKTP]) }}" class="btn btn-primary mt-3">Buka Rekening</a>
+                @endcan
             </div>
             @else
             <p class="mt-3 text-2xl font-bold text-slate-900 tabular-nums">Rp {{ Format::money($totalSavings) }}</p>
+            @can('input')
 
             <form
                 method="POST"
@@ -187,6 +194,7 @@
                 </button>
                 <p class="text-center text-xs" :class="remaining < 0 && direction === 'T' ? 'font-semibold text-rose-600' : 'text-slate-500'" x-text="remaining < 0 && direction === 'T' ? 'Saldo tidak cukup' : 'Saldo setelah transaksi ' + money(remaining)"></p>
             </form>
+            @endcan
             @endif
         </section>
     </div>

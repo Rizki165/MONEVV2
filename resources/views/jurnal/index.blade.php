@@ -9,7 +9,9 @@
 @section('content')
 <div class="space-y-6">
     <x-page-header :title="$type['label']" description="Klik No. Jurnal untuk melihat dan mengubah rinciannya.">
+        @can('input')
         <a href="{{ route('jurnal.create', $jenis) }}" class="btn btn-primary"><x-icon name="plus" class="size-4" /> Tambah</a>
+        @endcan
     </x-page-header>
 
     <x-data-table :rows="$rows" placeholder="Cari No. Jurnal atau keterangan..." :columns="[

@@ -79,3 +79,71 @@
         display: none;
     }
 }
+
+/* Surat perjanjian pinjaman (PK): pratinjau dan cetak meniru kertas A4 di Word */
+.pk-sheet {
+    box-sizing: border-box;
+    width: 21cm;
+    min-height: 29.7cm;
+    padding: 1.5cm 2cm;
+    background: #fff;
+    color: #000;
+    font-family: "Times New Roman", Times, serif;
+    font-size: 12pt;
+    line-height: 1.15;
+}
+
+.pk-sheet p {
+    margin: 0;
+}
+
+.pk-sheet table {
+    border-collapse: collapse;
+    table-layout: fixed;
+}
+
+.pk-sheet td,
+.pk-sheet th {
+    padding: 0 0.1cm 0.04cm 0;
+    vertical-align: top;
+}
+
+.pk-sheet .pk-grid td,
+.pk-sheet .pk-grid th {
+    border: 1px solid #000;
+    padding: 0.04cm 0.15cm;
+    vertical-align: middle;
+}
+
+.pk-marked .pk-field {
+    background: #fef3c7;
+}
+
+.pk-missing {
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
+@media print {
+    @page {
+        size: A4;
+        margin: 1.5cm 2cm;
+    }
+
+    .pk-sheet {
+        width: auto;
+        min-height: 0;
+        padding: 0;
+        break-after: page;
+    }
+
+    .pk-sheet:last-child {
+        break-after: auto;
+    }
+
+    .pk-field,
+    .pk-missing {
+        background: none;
+        color: inherit;
+    }
+}

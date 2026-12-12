@@ -17,6 +17,11 @@ class Pengguna extends Authenticatable
 
     public const ROLES = ['superadmin', 'admin', 'User'];
 
+    /**
+     * Pimpinan (C-level): melihat semua cabang dan mengatur akun, tetapi tidak memasukkan data.
+     */
+    public const EXECUTIVE = 'direksi';
+
     public $timestamps = false;
 
     public $incrementing = false;
@@ -43,6 +48,11 @@ class Pengguna extends Authenticatable
     public function isAdmin(): bool
     {
         return in_array(strtolower((string) $this->hak), ['admin', 'superadmin'], true);
+    }
+
+    public function isExecutive(): bool
+    {
+        return strtolower((string) $this->hak) === self::EXECUTIVE;
     }
 
     /**

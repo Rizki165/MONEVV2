@@ -20,7 +20,12 @@ class FinancialStatement
 
     public static function accounts(): Collection
     {
-        return once(fn () => DB::table('tblgl_acc')->whereNotNull('acc_code')->orderBy('acc_code')->get()->keyBy('acc_code'));
+        // Disimpan per koneksi, karena laporan gabungan membaca beberapa database cabang dalam satu permintaan
+        $connection = DB::getDefaultConnection();
+
+        return once(function () use ($connection) {
+            return DB::connection($connection)->table('tblgl_acc')->whereNotNull('acc_code')->orderBy('acc_code')->get()->keyBy('acc_code');
+        });
     }
 
     /**
@@ -91,6 +96,42 @@ class FinancialStatement
     }
 
     /**
+     * Pendapatan, beban, dan SHU untuk rentang tanggal mana pun (mis. awal tahun sampai bulan terpilih).
+     *
+     * @return array{income: float, expense: float, profit: float}
+     */
+    public static function profitBetween(Carbon $from, Carbon $until): array
+    {
+        $totals = DB::table('tblgl_jnl')
+            ->whereBetween('jnl_date', [$from->copy()->startOfDay()->toDateTimeString(), $until->copy()->endOfDay()->toDateTimeString()])
+            ->where(fn ($query) => $query->where('acc_code', 'like', '4%')->orWhere('acc_code', 'like', '5%'))
+            ->groupByRaw('substr(acc_code, 1, 1)')
+            ->selectRaw('substr(acc_code, 1, 1) as class, sum(dbamt) - sum(cramt) as movement')
+            ->pluck('movement', 'class');
+        $income = -(float) ($totals['4'] ?? 0);
+        $expense = (float) ($totals['5'] ?? 0);
+
+        return ['income' => $income, 'expense' => $expense, 'profit' => $income - $expense];
+    }
+
+    /**
+     * SHU tiap bulan (pendapatan dikurangi beban) dalam satu query, untuk tren di dashboard pimpinan.
+     *
+     * @return array<string, float> kunci 'Y-m'
+     */
+    public static function monthlyProfit(Carbon $from, Carbon $until): array
+    {
+        return DB::table('tblgl_jnl')
+            ->whereBetween('jnl_date', [$from->copy()->startOfMonth()->toDateTimeString(), $until->copy()->endOfMonth()->toDateTimeString()])
+            ->where(fn ($query) => $query->where('acc_code', 'like', '4%')->orWhere('acc_code', 'like', '5%'))
+            ->groupByRaw('substr(jnl_date, 1, 7)')
+            ->selectRaw('substr(jnl_date, 1, 7) as month, sum(cramt) - sum(dbamt) as profit')
+            ->pluck('profit', 'month')
+            ->map(fn ($profit) => (float) $profit)
+            ->all();
+    }
+
+    /**
      * Arus kas disusun dari lawan perkiraan kas/bank, jadi saldo awal + kenaikan selalu sama dengan saldo akhir.
      *
      * @return array{opening: Collection, closing: Collection, receipts: Collection, payments: Collection, total_receipts: float, total_payments: float}
@@ -135,7 +176,84 @@ class FinancialStatement
         ];
     }
 
-    private static function cashAccounts(): Collection
+    /**
+     * Ringkasan arus kas tiap bulan dalam setahun, kolomnya mengikuti laporan arus kas lama (termasuk angsuran pinjaman LPDB).
+     *
+     * @return Collection<int, array<string, mixed>>
+     */
+    public static function monthlyCashSummary(int $year, Carbon $until): Collection
+    {
+        $start = Carbon::create($year, 1, 1);
+        $cashAccounts = static::cashAccounts();
+        $movementsBefore = static::movements(null, $start->copy()->subSecond());
+        $balances = $cashAccounts->map(fn (object $account, string $code) => (float) $account->begBal + ($movementsBefore[$code] ?? 0))->all();
+
+        $linesByMonth = DB::table('tblgl_jnl')
+            ->whereBetween('jnl_date', [$start->toDateTimeString(), $start->copy()->endOfYear()->toDateTimeString()])
+            ->whereNotNull('acc_code')
+            ->groupByRaw('substr(jnl_date, 6, 2), acc_code, jnl_type')
+            ->selectRaw('substr(jnl_date, 6, 2) as month, acc_code, jnl_type, sum(dbamt) as debit, sum(cramt) as credit')
+            ->get()
+            ->each(function (object $line) {
+                $line->acc_code = trim($line->acc_code);
+                $line->jnl_type = strtoupper(trim((string) $line->jnl_type));
+            })
+            ->groupBy(fn (object $line) => (int) $line->month);
+
+        return collect(range(1, 12))
+            ->map(fn (int $month) => Carbon::create($year, $month))
+            ->filter(fn (Carbon $month) => $month->lte($until))
+            ->map(function (Carbon $month) use ($linesByMonth, $cashAccounts, &$balances) {
+                $lines = $linesByMonth->get($month->month, collect());
+                $sum = fn (string $side, callable $filter): float => (float) $lines->filter($filter)->sum($side);
+                $isExpense = fn (object $line, string $keyword): bool => $line->acc_code[0] === '5' && str_contains(strtolower(static::accounts()[$line->acc_code]->acc_desc ?? ''), $keyword);
+
+                foreach ($cashAccounts->keys() as $code) {
+                    $balances[$code] += $sum('debit', fn (object $line) => $line->acc_code === $code) - $sum('credit', fn (object $line) => $line->acc_code === $code);
+                }
+
+                $row = [
+                    'month' => $month,
+                    'cash' => $balances['1-1111'] ?? 0,
+                    'bank' => collect($balances)->except('1-1111')->sum(),
+                    'principal' => $sum('credit', fn (object $line) => $line->acc_code === '1-1116' && $line->jnl_type === 'AGS'),
+                    'savings_in' => $sum('credit', fn (object $line) => in_array($line->acc_code, self::SAVINGS_ACCOUNTS, true) && $line->jnl_type === 'SIM'),
+                    'loans_received' => $sum('credit', fn (object $line) => static::isLongTermDebt($line->acc_code)),
+                    'income' => $sum('credit', fn (object $line) => $line->acc_code[0] === '4') - $sum('debit', fn (object $line) => $line->acc_code[0] === '4'),
+                    'disbursed' => $sum('debit', fn (object $line) => $line->acc_code === '1-1116' && $line->jnl_type === 'PJM'),
+                    'withdrawals' => $sum('debit', fn (object $line) => in_array($line->acc_code, self::SAVINGS_ACCOUNTS, true) && $line->jnl_type === 'TRK'),
+                    'debt_principal' => $sum('debit', fn (object $line) => static::isLongTermDebt($line->acc_code)),
+                    'debt_interest' => $sum('debit', fn (object $line) => $isExpense($line, 'bunga pinjaman')) - $sum('credit', fn (object $line) => $isExpense($line, 'bunga pinjaman')),
+                    'savings_interest' => $sum('debit', fn (object $line) => $isExpense($line, 'bunga simpanan')) - $sum('credit', fn (object $line) => $isExpense($line, 'bunga simpanan')),
+                    'expenses' => $sum('debit', fn (object $line) => $line->acc_code[0] === '5') - $sum('credit', fn (object $line) => $line->acc_code[0] === '5'),
+                ];
+
+                return $row + [
+                    'principal_and_income' => $row['principal'] + $row['income'],
+                    'total_in' => $row['principal'] + $row['income'] + $row['savings_in'] + $row['loans_received'],
+                    'debt_service' => $row['debt_principal'] + $row['debt_interest'],
+                    'operating' => $row['expenses'] - $row['debt_interest'] - $row['savings_interest'],
+                    'total_out' => $row['disbursed'] + $row['withdrawals'] + $row['debt_principal'] + $row['expenses'],
+                    'profit' => $row['income'] - $row['expenses'],
+                    'income_after_interest' => $row['income'] - $row['debt_interest'],
+                    'surplus' => $row['principal'] + $row['income'] - $row['debt_principal'] - $row['debt_interest'],
+                ];
+            })
+            ->values();
+    }
+
+    /**
+     * Hutang jangka panjang (pinjaman dari LPDB, bank, kendaraan) tanpa simpanan berjangka.
+     */
+    private static function isLongTermDebt(string $code): bool
+    {
+        return str_starts_with($code, '2-2') && ! in_array($code, self::SAVINGS_ACCOUNTS, true) && static::balanceSection($code) === 'KEWAJIBAN JANGKA PANJANG';
+    }
+
+    /**
+     * Kas (1-1111) dan semua rekening bank.
+     */
+    public static function cashAccounts(): Collection
     {
         return static::accounts()->filter(fn (object $account) => $account->acc_code === '1-1111' || ($account->LogBank && str_starts_with($account->acc_code, '1-1')));
     }

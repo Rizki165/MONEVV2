@@ -5,7 +5,9 @@
 @section('content')
 <div class="space-y-6">
     <x-page-header title="Daftar Anggota" description="Klik nama untuk melihat simpanan dan pinjamannya, atau mencatat transaksi.">
+        @can('input')
         <a href="{{ route('anggota.create') }}" class="btn btn-primary"><x-icon name="plus" class="size-4" /> Tambah Anggota</a>
+        @endcan
     </x-page-header>
 
     <x-data-table :rows="$rows" placeholder="Cari nama, No. KTP, No. Anggota, atau referensi..." :columns="[
